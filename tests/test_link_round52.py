@@ -425,14 +425,14 @@ def test_download_sync_and_prompt_zindex(server):
             assert both["rowIsOpen"] is True, both
             pg.screenshot(path="%s/r52_preview_row_open.png" % PROOF)
             # Reopen the preview: it must read Open at once.
-            pg.click("#previewclose2")
+            pg.keyboard.press("Escape")  # v3.1.4: no preview close button
             pg.wait_for_timeout(400)
             pg.click(".frow .fname >> nth=0")
             pg.wait_for_selector("#previewdl", timeout=5000)
             pg.wait_for_timeout(400)
             assert pg.evaluate(
                 "() => document.querySelector('#previewdl').textContent") == "Open"
-            pg.click("#previewclose2")
+            pg.keyboard.press("Escape")  # v3.1.4: no preview close button
             pg.wait_for_timeout(400)
             # Discard path on the second file: both stay Download.
             pg.click(".frow .fname >> nth=1")

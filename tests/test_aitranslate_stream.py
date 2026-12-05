@@ -93,8 +93,12 @@ def test_iter_already_english_short_circuits():
 
 
 def test_iter_no_pair_when_download_fails(monkeypatch):
-    def _boom(pair, data_dir):
+    # v3.1.3: NLLB is tried first, opus-mt second -- BOTH loaders must
+    # fail for no_pair. (Unmocked, this test would start a real
+    # ~910 MB NLLB download.)
+    def _boom(*a):
         raise RuntimeError("no network")
+    monkeypatch.setattr(dropit_mt, "_get_nllb_mt", _boom)
     monkeypatch.setattr(dropit_mt, "_get_pair_mt", _boom)
     text = "Bonjour le monde, ceci est une phrase en francais pour tester."
     assert list(dropit_mt.iter_chunk_translations(text)) == [
@@ -105,20 +109,24 @@ class _FakeMT:
     def _split(self, text):
         return ["chunk one", "chunk two"]
 
-    def _translate_chunk(self, ch):
+    # v3.1.3: the NLLB engine's _translate_chunk takes (chunk,
+    # src_code); the opus engine's takes (chunk) only. Accept both
+    # so one fake serves either path.
+    def _translate_chunk(self, ch, code=None):
         return "TRANS:" + ch
 
 
 class _FlakyMT(_FakeMT):
-    def _translate_chunk(self, ch):
+    def _translate_chunk(self, ch, code=None):
         if ch == "chunk two":
             raise RuntimeError("inference blew up")
         return "TRANS:" + ch
 
 
 def test_iter_yields_chunks_then_done(monkeypatch):
-    monkeypatch.setattr(dropit_mt, "_get_pair_mt",
-                        lambda pair, data_dir: _FakeMT())
+    # v3.1.3: exercises the NLLB (primary) path with a stubbed pack.
+    monkeypatch.setattr(dropit_mt, "_get_nllb_mt",
+                        lambda data_dir: _FakeMT())
     out = list(dropit_mt.iter_chunk_translations("du texte francais " * 60))
     chunks = [m for m in out if not m.get("done")]
     assert [m["index"] for m in chunks] == [0, 1]
@@ -127,7 +135,22 @@ def test_iter_yields_chunks_then_done(monkeypatch):
                        "text": "TRANS:chunk one TRANS:chunk two"}
 
 
+def test_iter_opus_fallback_yields_chunks_then_done(monkeypatch):
+    # Same flow through the opus-mt fallback (NLLB unavailable).
+    def _boom(data_dir):
+        raise RuntimeError("no nllb pack")
+    monkeypatch.setattr(dropit_mt, "_get_nllb_mt", _boom)
+    monkeypatch.setattr(dropit_mt, "_get_pair_mt",
+                        lambda pair, data_dir: _FakeMT())
+    out = list(dropit_mt.iter_chunk_translations("du texte francais " * 60))
+    assert out[-1] == {"ok": True, "done": True, "src": "fr",
+                       "text": "TRANS:chunk one TRANS:chunk two"}
+
+
 def test_iter_mid_stream_failure_yields_error_line(monkeypatch):
+    def _boom(data_dir):
+        raise RuntimeError("no nllb pack")
+    monkeypatch.setattr(dropit_mt, "_get_nllb_mt", _boom)
     monkeypatch.setattr(dropit_mt, "_get_pair_mt",
                         lambda pair, data_dir: _FlakyMT())
     out = list(dropit_mt.iter_chunk_translations("du texte francais " * 60))

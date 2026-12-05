@@ -1,0 +1,1 @@
+#define MyAppVersion "3.1.20"

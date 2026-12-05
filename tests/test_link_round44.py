@@ -127,7 +127,7 @@ def _preview_state(pg):
         box: br ? {w: Math.round(br.width), h: Math.round(br.height)} : null,
         imgFits: !!(ir && bdr && ir.top >= bdr.top - 1 && ir.bottom <= bdr.bottom + 1),
         bodyScroll: body ? (body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1) : null,
-        closeVisible: (() => { const b = document.querySelector('#previewclose2'); if(!b) return false; const r = b.getBoundingClientRect(); return r.width > 0; })(),
+        closeGone: !document.querySelector('#previewclose2'),
         dlVisible: (() => { const b = document.querySelector('#previewdl'); if(!b) return false; const r = b.getBoundingClientRect(); return r.width > 0; })()};
     }""")
 
@@ -158,7 +158,7 @@ def test_live_preview_has_no_zoom(server):
                 # Fit view kept: whole picture visible, no scroll.
                 assert m0["imgFits"] is True, m0
                 assert m0["bodyScroll"] is False, m0
-                assert m0["closeVisible"] and m0["dlVisible"], m0
+                assert m0["closeGone"] and m0["dlVisible"], m0
                 # Click the picture: no zoom.
                 pg.evaluate("() => document.querySelector('#previewbody img').click()")
                 pg.wait_for_timeout(300)
