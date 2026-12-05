@@ -108,7 +108,7 @@ def test_page_valid():
 def test_markers_item1_preview_open():
     """(1) Preview Open opens the file (openBlob) in all three
     web paths; the old close-only assignments are gone."""
-    assert "dl.onclick = () => { const cx = $(\"#previewclose2\"); if(cx) cx.click(); openBlob({name: name, size: size}); };" in PAGE
+    assert "dl.onclick = () => { if(_pvCloseFn) _pvCloseFn(); openBlob({name: name, size: size}); };" in PAGE
     assert "dl.onclick = () => { close(); openBlob({name: name, size: size}); };" in PAGE
     assert "dl.onclick = () => close();" not in PAGE
     assert "if(label === \"Open\") dl.onclick = () => { const cx = $(\"#previewclose2\"); if(cx) cx.click(); };" not in PAGE

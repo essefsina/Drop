@@ -859,8 +859,7 @@ def test_A_live_fit_view(server):
             assert m["scrollH"] <= m["clientH"], m
             assert m["mediaVisible"] == m["mediaH"], m
             pg.screenshot(path=os.path.join(PROOF, "r36_fit_tall.png"))
-            pg.evaluate("() => document.querySelector('#previewclose')"
-                        ".click()")
+            pg.keyboard.press("Escape")  # v3.1.4: no preview close button
             pg.wait_for_timeout(400)
             assert not pg.evaluate(
                 "() => document.querySelector('#previewpop')"
@@ -873,8 +872,7 @@ def test_A_live_fit_view(server):
             assert m["scrollH"] <= m["clientH"], m
             assert m["mediaVisible"] == m["mediaH"], m
             pg.screenshot(path=os.path.join(PROOF, "r36_fit_video.png"))
-            pg.evaluate("() => document.querySelector('#previewclose')"
-                        ".click()")
+            pg.keyboard.press("Escape")  # v3.1.4: no preview close button
             pg.wait_for_timeout(400)
             # Wide landscape picture also fits (sanity).
             pg.evaluate("() => previewFile('wide.jpg', 1000)")
@@ -882,8 +880,7 @@ def test_A_live_fit_view(server):
             m = _preview_measure(pg, "img")
             assert m["fit"] and m["scrollH"] <= m["clientH"], m
             assert m["mediaVisible"] == m["mediaH"], m
-            pg.evaluate("() => document.querySelector('#previewclose')"
-                        ".click()")
+            pg.keyboard.press("Escape")  # v3.1.4: no preview close button
             pg.wait_for_timeout(400)
             # PDF UNCHANGED: no fitmedia, embed still 52vh.
             pg.evaluate("() => previewFile('doc.pdf', 100)")
@@ -898,8 +895,7 @@ def test_A_live_fit_view(server):
             assert m3["fit"] is False, m3
             assert abs(m3["embedH"] / m3["vh"] - 0.52) < 0.02, m3
             pg.screenshot(path=os.path.join(PROOF, "r36_fit_pdf.png"))
-            pg.evaluate("() => document.querySelector('#previewclose')"
-                        ".click()")
+            pg.keyboard.press("Escape")  # v3.1.4: no preview close button
             pg.wait_for_timeout(400)
             # Saved-file viewer: same fit for its img.
             pg.evaluate("() => showViewer('tall.png', "

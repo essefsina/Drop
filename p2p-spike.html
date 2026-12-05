@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drop P2P spike — Phase 0 test</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; background: #0f172a; color: #e2e8f0; }
+  h1 { font-size: 20px; } h2 { font-size: 16px; margin-top: 28px; border-top: 1px solid #334155; padding-top: 16px; }
+  p, li { font-size: 14px; line-height: 1.5; }
+  textarea { width: 100%; min-height: 90px; box-sizing: border-box; font-family: monospace; font-size: 12px; background: #1e293b; color: #e2e8f0; border: 1px solid #475569; border-radius: 8px; padding: 8px; }
+  button { background: #277ff0; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; margin: 6px 6px 6px 0; }
+  button:disabled { opacity: .5; }
+  #log, #plog { white-space: pre-wrap; background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-family: monospace; font-size: 12px; min-height: 60px; }
+  .stat { font-weight: 700; } .ok { color: #4ade80; } .bad { color: #f87171; }
+</style>
+</head>
+<body>
+<h1>Drop P2P spike — Phase 0 test</h1>
+<p>Throwaway hole-punch test. This page is <b>not</b> Drop — it only
+tests whether a direct WebRTC data channel opens between this PC
+and a phone. Full steps: <b>P2P_SPIKE_PROCEDURE.md</b>.</p>
+
+<h2>PC console (use in the PC browser)</h2>
+<p>1. Get the offer, copy the code to the phone (any chat to
+yourself). 2. Paste the phone's answer code below, send it.
+3. Watch the status — channel OPEN + ping + payload time is a pass.</p>
+<button id="getOffer">1. Get offer</button>
+<button id="sendAnswer">2. Send answer</button>
+<button id="sendTest">3. Send 256 KB test</button>
+<label>Offer code (copy to phone)</label>
+<textarea id="offerCode" readonly placeholder="offer appears here"></textarea>
+<label>Answer code (paste from phone)</label>
+<textarea id="answerCode" placeholder="paste the phone's answer code here"></textarea>
+<p>Status: <span class="stat" id="status">no peer yet</span></p>
+<pre id="log">(status log)</pre>
+
+<h2>Phone (use in the phone browser)</h2>
+<p>Open this page on Wi-Fi first so it loads, then paste the PC's
+offer code, make the answer, and copy the answer code back to the
+PC console. Keep this page open — the channel test runs over it.</p>
+<label>Offer code (paste from PC)</label>
+<textarea id="phoneOffer" placeholder="paste the PC's offer code here"></textarea>
+<button id="makeAnswer">Make answer</button>
+<label>Answer code (copy back to PC)</label>
+<textarea id="phoneAnswer" readonly placeholder="answer appears here"></textarea>
+<p>Phone channel: <span class="stat" id="phoneStatus">not started</span></p>
+<pre id="plog">(phone log)</pre>
+
+<script>
+const $ = s => document.querySelector(s);
+const STUN = "stun:stun.l.google.com:19302";
+function plog(m){ const el = $("#plog"); el.textContent += "\n" + m; }
+function log(m){ const el = $("#log"); el.textContent += "\n" + m; }
+
+// ---- PC console: talks to the Python spike server on this origin ----
+$("#getOffer").onclick = async () => {
+  const r = await fetch("/spike/offer", {method: "POST"});
+  const j = await r.json();
+  if(!j.ok){ log("offer FAILED: " + (j.error || "?")); return; }
+  $("#offerCode").value = j.code;
+  log("offer ready — copy the code to the phone");
+};
+$("#sendAnswer").onclick = async () => {
+  const code = $("#answerCode").value.trim();
+  if(!code){ log("paste the phone's answer code first"); return; }
+  const r = await fetch("/spike/answer", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({code})});
+  const j = await r.json();
+  log(j.ok ? "answer sent — waiting for ICE…" : "answer FAILED: " + (j.error || "?"));
+};
+$("#sendTest").onclick = async () => {
+  const r = await fetch("/spike/test", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({bytes: 256 * 1024})});
+  const j = await r.json();
+  log(j.ok ? ("sent " + j.sent + " bytes — watch for the ack") : ("test FAILED: " + (j.error || "?")));
+};
+async function pollStatus(){
+  try {
+    const r = await fetch("/spike/status");
+    const j = await r.json();
+    if(!j.peer){ $("#status").textContent = "no peer yet"; }
+    else {
+      $("#status").textContent =
+        "connection=" + j.connectionState +
+        " ice=" + j.iceConnectionState +
+        " channel=" + j.channel +
+        (j.ping_ms != null ? (" ping=" + j.ping_ms + " ms") : "") +
+        (j.payload && j.payload.bytes ? (" payload=" + j.payload.bytes + "B in " + j.payload.seconds + "s (" + j.payload.kbps + " KB/s)") : "");
+      $("#status").className = "stat " + (j.channel === "open" ? "ok" : "");
+      const lines = (j.log || []).join("\n");
+      if(lines && $("#log").dataset.last !== lines){ $("#log").textContent = lines; $("#log").dataset.last = lines; }
+    }
+  } catch(e){}
+  setTimeout(pollStatus, 1000);
+}
+pollStatus();
+
+// ---- Phone: a plain WebRTC peer in this page ----
+let phonePc = null, phoneCh = null, phoneGot = 0, phoneT0 = 0;
+$("#makeAnswer").onclick = async () => {
+  const code = $("#phoneOffer").value.trim();
+  if(!code){ plog("paste the PC's offer code first"); return; }
+  let offer;
+  try { offer = JSON.parse(atob(code)); }
+  catch(e){ plog("offer code did not decode: " + e); return; }
+  phonePc = new RTCPeerConnection({iceServers: [{urls: STUN}]});
+  phonePc.ondatachannel = (e) => {
+    phoneCh = e.channel;
+    phoneCh.binaryType = "arraybuffer"; // else chunks arrive as Blobs
+    $("#phoneStatus").textContent = "channel " + phoneCh.readyState;
+    phoneCh.onopen = () => { $("#phoneStatus").textContent = "channel OPEN"; $("#phoneStatus").className = "stat ok"; plog("channel OPEN"); };
+    phoneCh.onclose = () => { $("#phoneStatus").textContent = "channel closed"; };
+    phoneCh.onmessage = (ev) => {
+      if(typeof ev.data === "string" && ev.data.startsWith("ping ")){
+        phoneCh.send("pong " + ev.data.slice(5));
+        plog("ping -> pong");
+      } else {
+        // payload chunk (bytes): count it, ack once the PC stops sending.
+        phoneGot += (ev.data.byteLength || ev.data.length || 0);
+        clearTimeout(window.__spikeAck);
+        window.__spikeAck = setTimeout(() => {
+          phoneCh.send("got " + phoneGot);
+          plog("payload received: " + phoneGot + " bytes, ack sent");
+          phoneGot = 0;
+        }, 500);
+      }
+    };
+  };
+  phonePc.oniceconnectionstatechange = () => {
+    plog("iceConnectionState=" + phonePc.iceConnectionState);
+    $("#phoneStatus").textContent = "ice " + phonePc.iceConnectionState;
+  };
+  await phonePc.setRemoteDescription(offer);
+  const answer = await phonePc.createAnswer();
+  await phonePc.setLocalDescription(answer);
+  // Wait for ICE gathering so the answer carries all candidates.
+  await new Promise((res) => {
+    if(phonePc.iceGatheringState === "complete") return res();
+    const done = () => res();
+    phonePc.addEventListener("icegatheringstatechange", () => {
+      if(phonePc.iceGatheringState === "complete") done();
+    });
+    setTimeout(done, 8000);
+  });
+  const out = {type: phonePc.localDescription.type, sdp: phonePc.localDescription.sdp};
+  $("#phoneAnswer").value = btoa(JSON.stringify(out));
+  plog("answer ready (iceGathering=" + phonePc.iceGatheringState + ") — copy it back to the PC console");
+};
+</script>
+</body>
+</html>
