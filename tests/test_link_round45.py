@@ -405,7 +405,7 @@ def test_live_web_download_open_states(server):
             assert pg.evaluate(
                 "() => document.querySelector('#previewpop')"
                 ".classList.contains('open')") is True
-            pg.evaluate("() => document.querySelector('#previewclose2').click()")
+            pg.keyboard.press("Escape")  # v3.1.4: no preview close button
             pg.wait_for_timeout(400)
             # (b) COMPLETED download -> OPEN.
             _click_row_btn(pg, "pic.png")

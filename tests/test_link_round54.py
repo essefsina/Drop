@@ -632,7 +632,7 @@ def _download_one_file(pg, name="hello.txt"):
     pg.wait_for_function(
         "() => document.querySelector('#previewdl').textContent === 'Open'",
         timeout=5000)
-    pg.click("#previewclose2")
+    pg.keyboard.press("Escape")  # v3.1.4: no preview close button
     pg.wait_for_timeout(400)
 
 

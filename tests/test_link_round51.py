@@ -725,7 +725,7 @@ def test_preview_download_animates_to_open(server):
                 "() => document.querySelector('#previewdl').textContent") == "Open"
             pg.screenshot(path="%s/r51_preview_open.png" % PROOF)
             # Discard path -> stays Download.
-            pg.click("#previewclose2")
+            pg.keyboard.press("Escape")  # v3.1.4: no preview close button
             pg.wait_for_timeout(400)
             pg.click(".frow .fname")
             pg.wait_for_selector("#previewdl", timeout=5000)
