@@ -111,6 +111,10 @@ class StubApp:
                         self.set_status(f"Downloading Drop… {pct}%")
             if os.path.getsize(dest) == 0:
                 raise OSError("downloaded file is empty")
+            if total and downloaded != total:
+                raise OSError(
+                    f"download incomplete: got {downloaded} of {total} bytes"
+                )
         except Exception as exc:  # noqa: BLE001 - show any failure to the user
             try:
                 os.remove(dest)
